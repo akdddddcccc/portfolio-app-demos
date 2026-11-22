@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import {contextFor,curatedLinks,demoReply} from '../lib/avatar/knowledge.mjs';
 import {createProviders} from '../lib/avatar/providers.mjs';
 
+test('Yuanbai origin and school WeChat use survive the summary limit, alongside team attribution',()=>{
+  for(const lang of ['zh','en']){
+    const {projects}=JSON.parse(contextFor('感知元白是什么来历？',[],lang));
+    const summary=projects.find(p=>p.slug==='yuanbai').summary;
+    assert.match(summary,/课程作业|course assignment/);
+    assert.match(summary,/学院的微信公众号|official WeChat account/);
+    assert.match(summary,/团队协作|team efforts/);
+  }
+  const reply=demoReply({message:'感知元白是课程作业吗？'});
+  assert.match(reply.text,/老师认可.*微信公众号/);
+  assert.equal(reply.links[0]?.slug,'yuanbai');
+});
+
 test('both live contexts carry reviewed career details and only real portfolio links',()=>{
   for(const lang of ['zh','en']){
     const data=JSON.parse(contextFor('具体呢？',[],lang)).careerCases;

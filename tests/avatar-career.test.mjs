@@ -13,7 +13,9 @@ test('both live contexts carry reviewed career details and only real portfolio l
       if(entry.project)assert.equal(curatedLinks([entry.project],lang).length,1);
     }
     assert.doesNotMatch(JSON.stringify(data),/https?:|github\.com|@|100 套|30 套|5 分钟|CareerDB|船舶/);
-    assert.match(data.find(x=>x.topic.includes('8 Mile')).details,/未被采用|not adopted/);
+    assert.ok(!data.some(x=>x.topic.includes('8 Mile')));
+    const followup = JSON.parse(contextFor('那最后用了吗？',[{role:'user',content:'地下八英里那个海报做了什么？'}],lang)).careerCases;
+    assert.match(followup.find(x=>x.topic.includes('8 Mile')).details,/未被采用|not adopted/);
   }
 });
 test('a vague second turn gets both prior turns and the specific evidence in the model request',async()=>{
@@ -31,4 +33,24 @@ test('local guide can expand an identified case without confusing it with contac
   assert.match(demoReply({message:'微信公众号助理怎么处理语音？'}).text,/最近的图片/);
   assert.match(demoReply({message:'具体做了什么？',history:[{role:'user',content:'河南中天'}]}).text,/岛尾/);
   assert.match(demoReply({message:'地下八英里的海报呢？'}).text,/未被采用/);
+});
+test('hobby-only questions get first-person context without unrelated career material or stale replies',async()=>{
+  const history=[{role:'assistant',content:'地下八英里的海报方案没有被采用。'}];
+  const hobbies=["运动","打篮球","说唱","音乐"];
+  for(const message of ['陈沐阳平时喜欢做什么？','你有什么爱好？','设计之外喜欢做什么？']){
+    assert.deepEqual(JSON.parse(contextFor(message,history,'zh')),{interests:hobbies});
+    assert.match(demoReply({message,history}).text,/^我.*运动.*篮球.*说唱.*音乐/);
+    assert.doesNotMatch(demoReply({message,history}).text,/公开资料|海报|摄影/);
+  }
+  const provider=createProviders({DEEPSEEK_API_KEY:'test'},async(url,options)=>{
+    const input=JSON.parse(options.body);
+    assert.equal(input.messages.length,2);
+    assert.match(input.messages[0].content,/Speak naturally as 'I'/);
+    assert.doesNotMatch(input.messages[0].content,/地下八英里|自助发卡机/);
+    assert.equal(input.tools,undefined);
+    return Response.json({choices:[{message:{content:'我喜欢打篮球，也喜欢说唱和音乐。'}}]});
+  });
+  assert.equal((await provider.chat({message:'你有什么爱好？',history,allowImage:true})).mode,'live');
+  assert.ok(JSON.parse(contextFor('你平时的爱好和地下八英里那张海报有什么关系？',[],'zh')).careerCases.some(x=>x.topic.includes('8 Mile')));
+  assert.deepEqual(JSON.parse(contextFor('What do you like to do in your free time?',[],'en')),{interests:['sports','playing basketball','rap','music']});
 });

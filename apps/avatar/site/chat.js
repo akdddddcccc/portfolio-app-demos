@@ -1,12 +1,17 @@
 import { chatWorkTarget } from "./target.js";
 
+function imageProblem(code,zh){
+  if(code==="IMAGE_REJECTED")return zh?"这张图没通过内容检查。":"This image did not pass content checks.";
+  if(code==="PROVIDER_TIMEOUT")return zh?"等图超时了。这次没有重复提交。":"The image request timed out without a retry.";
+  return zh?"这次没能生成图片，没有自动重试。":"The image could not be generated. No retry was made.";
+}
 
 export default {
   name: "ContactView", props: ["lang"],
   data(){return {messages:[],draft:"",busy:false,error:"",mode:"loading",remaining:null,imageLive:false,imageRemaining:0,imageId:null,pageRoute:"checking",routeCheck:null,hasBackup:false,controller:new AbortController()};},
   computed:{
     zh(){return this.lang==="zh";},
-    seeds(){return this.zh?["看看陈沐阳的作品","介绍一下陈沐阳的设计经历","陈沐阳平时喜欢做什么？"]:["Show me Chen Muyang’s work","Tell me about Chen Muyang’s design background","What does Chen Muyang enjoy outside design?"];},
+    seeds(){return this.zh?["看看陈沐阳的作品","聊聊你的设计经历","你平时喜欢做什么？"]:["Show me Chen Muyang’s work","Tell me about your design background","What do you like to do outside work?"];},
     ready(){return this.mode==="demo" || this.mode==="live" && this.remaining!==0;}
   },
   mounted(){this.status();}, beforeUnmount(){this.controller.abort();},
@@ -24,9 +29,8 @@ export default {
       try{await this.routeCheck;
         if(this.pageRoute==='none')throw Error(this.zh?'本页没有可用的生图渠道。':'No image service is available.');
         const r=await fetch("/api/avatar/image",{method:"POST",headers:{"Content-Type":"application/json"},signal:this.controller.signal,body:JSON.stringify({requestId:id,confirm:true,prompt,lang:this.lang,pageRoute:this.pageRoute})});
-        const v=await r.json();if(!r.ok)throw Error(v.error||(this.zh?"未收到图片。":"No image returned."));
+        const v=await r.json();if(!r.ok)throw Error(imageProblem(v.code,this.zh));
         if(v.provider==='Qwen')this.pageRoute='qwen';
-        msg.provider=v.provider==='Qwen'?(this.zh?'千问':'Qwen'):'OpenAI';if(v.model)msg.provider+=' · '+v.model;
         if(v.image?.startsWith("data:image/jpeg;base64,"))msg.image=v.image;
         else if(v.provider==='Qwen'&&/^https:\/\/(?:dashscope-result[-a-z0-9]*\.oss[-a-z0-9]+|dashscope-[0-9]{4}\.oss-accelerate)\.aliyuncs\.com\//.test(v.source)){
           msg.source=v.source;
@@ -54,7 +58,7 @@ export default {
       try{const r=await fetch("/api/avatar/chat",{method:"POST",headers:{"Content-Type":"application/json"},signal:this.controller.signal,body:JSON.stringify({message:text,lang:this.lang,history,requestId:this.imageId.id})});
         const v=await r.json();if(v.quota){this.remaining=v.quota.chat.remaining;this.imageRemaining=Math.min(v.quota.image.remaining,v.quota.image.globalRemaining);}if(!r.ok||(!v.text&&!v.imagePrompt)){if(v.code)this.imageId=null;throw Error(v.error||"");}
         if(v.imagePrompt){const id=this.imageId.id;this.messages.push({id,role:"assistant",content:v.imagePrompt,state:"drawing"});this.imageRemaining=Math.max(0,this.imageRemaining-1);void this.draw(id,v.imagePrompt);}
-        else this.messages.push({role:"assistant",provider:v.provider,content:v.text,links:(v.links||[]).filter(l=>/^[a-z0-9-]+$/.test(l.slug))});
+        else this.messages.push({role:"assistant",content:v.text,links:(v.links||[]).filter(l=>/^[a-z0-9-]+$/.test(l.slug))});
         this.imageId=null;}
       catch(e){this.messages.pop();if(!this.draft)this.draft=text;this.error=e.message|| (this.zh?"没有收到回答，请稍后再试。":"No reply. Please try again.");}
       finally{this.busy=false;this.scroll();}}
@@ -64,17 +68,17 @@ export default {
       <section class="cc-chat" :aria-label="zh?'沐阳的 AI 分身':'Muyang’s AI guide'">
         <header><strong>{{zh?'沐阳的 AI 分身':'Muyang’s AI guide'}}</strong><small role="status">{{mode==='demo'?(zh?'作品资料导览':'Portfolio notes'):mode==='live'?(zh?'在线对话':'Live chat'):mode==='loading'?'…':(zh?'服务未连接':'Disconnected')}}</small><button v-if="mode==='offline'" @click="status">{{zh?'重连':'Reconnect'}}</button></header>
         <div ref="log" class="cc-log" role="log" aria-live="polite">
-          <div v-if="!messages.length" class="cc-start"><h2>{{zh?'想从哪里开始？':'What would you like to know about Chen Muyang?'}}</h2><p>{{zh?'可以让我带你看作品，或聊聊沐阳的设计经历。':'I’m Chen Muyang’s AI guide. I can show you his work or tell you about his design background and interests.'}}</p>
+          <div v-if="!messages.length" class="cc-start"><h2>{{zh?'想聊点什么？':'What would you like to talk about?'}}</h2><p>{{zh?'可以看看我做过的设计，也可以聊点别的。':'Take a look at my design work, or just say hi.'}}</p>
             <div><button v-for="s in seeds" :key="s" :disabled="!canSend(s)" @click="send(s)">{{s}}</button></div></div>
-          <article v-for="(m,i) in messages" :key="m.id||i" :class="'cc-'+m.role"><small>{{m.role==='user'?(zh?'你':'You'):(zh?'沐阳的 AI 分身':'AI guide')}} {{m.provider}}</small>
+          <article v-for="(m,i) in messages" :key="m.id||i" :class="'cc-'+m.role"><small>{{m.role==='user'?(zh?'你':'You'):(zh?'沐阳的 AI 分身':'Muyang’s AI guide')}}</small>
             <figure v-if="m.state" class="cc-image-slot" :class="'cc-slot-'+m.state">
               <img v-if="m.image" :src="m.image" :alt="m.content">
               <figcaption v-else role="status"><span v-if="m.state==='drawing'" class="cc-aster" aria-hidden="true">✳</span><strong>{{m.state==='drawing'?(zh?'正在画…':'Drawing…'):(zh?'图片未生成':'Image unavailable')}}</strong><small>{{m.state==='drawing'?(zh?'可以继续聊，画好会出现在这里。':'Keep chatting. Your image will appear here.') : m.problem}}</small></figcaption>
-            </figure><p v-else>{{m.content}}</p><a v-if="m.source&&!m.image" :href="m.source" target="_blank" rel="noopener noreferrer">{{zh?'打开千问原图':'Open original image'}}</a><a v-if="m.target" :href="m.target.href" target="_blank" rel="noopener">{{m.target.title}}</a><a v-if="m.image" :href="m.image" download="muyang-image.jpg">{{zh?'保存 JPG':'Save JPG'}}</a><a v-for="l in m.links" :key="l.slug" :href="'https://muyang23333.top/#/'+lang+'/project/'+l.slug" target="_blank" rel="noopener">{{l.title}}</a></article>
-          <p v-if="busy" role="status">{{zh?'正在整理回答…':'Preparing a reply…'}}</p>
+            </figure><p v-else>{{m.content}}</p><a v-if="m.source&&!m.image" :href="m.source" target="_blank" rel="noopener noreferrer">{{zh?'打开原图':'Open original image'}}</a><a v-if="m.target" :href="m.target.href" target="_blank" rel="noopener">{{m.target.title}}</a><a v-if="m.image" :href="m.image" download="muyang-image.jpg">{{zh?'保存 JPG':'Save JPG'}}</a><a v-for="l in m.links" :key="l.slug" :href="'https://muyang23333.top/#/'+lang+'/project/'+l.slug" target="_blank" rel="noopener">{{l.title}}</a></article>
+          <p v-if="busy" role="status">{{zh?'正在回复…':'Replying…'}}</p>
         </div>
         <p v-if="error" role="alert">{{error}}</p>
-        <small role="status">{{imageLive?(pageRoute==='checking'?(zh?'正在检测生图渠道…':'Checking image service…'):pageRoute==='none'?(zh?'生图暂不可用':'Image service unavailable'):(zh?'生图渠道：':'Image service: ')+(pageRoute==='qwen'?(zh?'千问（备用）':'Qwen (backup)'):'OpenAI')):(zh?'可以问公开的设计经历和作品。':'Ask about published projects and design experience.')}}</small>
+        <small v-if="imageLive && ['checking','none'].includes(pageRoute)" role="status">{{pageRoute==='checking'?(zh?'正在连接生图服务…':'Connecting to the image service…'):(zh?'生图暂不可用':'Image service unavailable')}}</small>
         <form @submit.prevent="send()"><textarea v-model="draft" rows="1" maxlength="1000" :placeholder="zh?'聊聊作品，或描述想画的东西…':'Ask a question or describe an image…'" :aria-label="zh?'输入消息':'Message'" @keydown.enter="e=>{if(!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send();}}"></textarea><button :disabled="!canSend(draft)">{{zh?'发送':'Send'}}</button></form>
       </section>
     </section>`

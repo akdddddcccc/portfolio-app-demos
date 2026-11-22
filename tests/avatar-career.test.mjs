@@ -45,12 +45,13 @@ test('hobby-only questions get first-person context without unrelated career mat
   const provider=createProviders({DEEPSEEK_API_KEY:'test'},async(url,options)=>{
     const input=JSON.parse(options.body);
     assert.equal(input.messages.length,2);
+    assert.equal(input.messages[1].content,'你平时喜欢做什么？');
     assert.match(input.messages[0].content,/Speak naturally as 'I'/);
     assert.doesNotMatch(input.messages[0].content,/地下八英里|自助发卡机/);
     assert.equal(input.tools,undefined);
     return Response.json({choices:[{message:{content:'我喜欢打篮球，也喜欢说唱和音乐。'}}]});
   });
-  assert.equal((await provider.chat({message:'你有什么爱好？',history,allowImage:true})).mode,'live');
+  assert.equal((await provider.chat({message:'陈沐阳平时喜欢做什么？',history,allowImage:true})).mode,'live');
   assert.ok(JSON.parse(contextFor('你平时的爱好和地下八英里那张海报有什么关系？',[],'zh')).careerCases.some(x=>x.topic.includes('8 Mile')));
   assert.deepEqual(JSON.parse(contextFor('What do you like to do in your free time?',[],'en')),{interests:['sports','playing basketball','rap','music']});
 });

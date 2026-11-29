@@ -11,9 +11,9 @@ export function chatWorkTarget(message, lang='zh'){
   const match=t=>[t.zh,t.en].some(v=>v?.length>=2 && q.includes(v.toLowerCase()));
   const poster=posters.find(p=>match(p.title));
   if(poster)return {title:poster.title[lng],href:root+'project/poster-collection/'+poster.id+'?from=visual'};
-  const available=projects.filter(p=>!p.closed&&p.discipline!=='unpublished');
+  const available=projects.filter(p=>p.slug!=='water-court'&&!p.hidden&&!p.closed&&p.discipline!=='unpublished');
   const exact=available.find(p=>match(p.title)||q.includes(p.slug));
-  const alias=[[/海报|招贴|posters?/,'poster-collection'],[/感知元白|元白/,'yuanbai'],[/掼蛋|惯蛋/,'guandan-poker'],[/水院球场|水上球场/,'water-court']].find(([rx])=>rx.test(q));
+  const alias=[[/海报|招贴|posters?/,'poster-collection'],[/感知元白|元白/,'yuanbai'],[/掼蛋|惯蛋/,'guandan-poker']].find(([rx])=>rx.test(q));
   const work=exact||available.find(p=>p.slug===alias?.[1]);
   if(work)return {title:work.title[lng],href:root+'project/'+work.slug+'?from='+work.discipline};
   const group=[[/视觉设计|平面设计|visual design/,'visual','视觉设计','Visual design'],[/工业产品|工业设计|industrial design/,'product','工业产品设计','Industrial design'],[/界面设计|ui\s*设计|ui design/,'ui','UI 设计','UI design']].find(([rx])=>rx.test(q));

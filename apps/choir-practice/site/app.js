@@ -10,7 +10,7 @@ const state = {
 };
 const EPS = 1e-6;
 const ROLE_LABELS={tenor:'男高',soprano:'女高',bass:'男低',alto:'女中',transition:'过渡（待确认）'};
-function shisongGroup(n){return n<=17?'男声引子':n<=44?'女声双声部':n<=94?'男声双声部':n<=100?'过渡 · 待确认':'男声双声部（男高第一行）'}
+function shisongGroup(n){return n<=17?'男声引子':n<=41?'女声双声部':n<=91?'男生第二行 / 女生第一行':n<=100?'过渡 · 待确认':n===116?'男高下音 / 女高上音':'男声双声部（男高第一行）'}
 function numberedDegree(pitch,base){
  if(pitch==null)return '0';
  const oct=Math.floor((pitch-base)/12),pc=((pitch-base)%12+12)%12;
@@ -81,8 +81,15 @@ function normalizeSong(song) {
     const assign=(id,n,notes,shift,base)=>{if(!notes)return;sourceById[id][n]=notes.map(x=>{const pitch=x.pitch==null?null:x.pitch+shift;return {...x,pitch,degree:numberedDegree(pitch,base)}})};
     for(const m of measures){
       const n=Number(m.number),up=upper[n],lo=lower[n],femaleBase=n>=101?60:58,maleBase=femaleBase-12;
-      if(n>=18&&n<=44){assign('soprano',n,up,0,femaleBase);assign('alto',n,lo,12,femaleBase)}
+      if(n>=18&&n<=41){assign('soprano',n,up,0,femaleBase);assign('alto',n,lo,12,femaleBase)}
+      else if(n>=42&&n<=91){assign('tenor',n,lo,0,maleBase);assign('bass',n,lo,0,maleBase);assign('soprano',n,up,0,femaleBase);assign('alto',n,up,0,femaleBase)}
       else if(n>=95&&n<=100){assign('transition',n,up,0,femaleBase)}
+      else if(n===116){
+        // First staff divisi: lower written note 7 = B4; tenor sings B3. Upper written 2 with upper dot = D5, soprano.
+        assign('tenor',n,[{pitch:71,duration:2,tied:false}],-12,maleBase);
+        assign('soprano',n,up,0,femaleBase);
+        assign('bass',n,lo,0,maleBase);
+      }
       else if(n>=101){assign('tenor',n,up,-12,maleBase);assign('bass',n,lo,0,maleBase)}
       else{assign('tenor',n,lo,0,maleBase);assign('bass',n,up,-12,maleBase)}
     }
@@ -175,7 +182,7 @@ function renderScore() {
   $('song-part').textContent=ROLE_LABELS[state.role]+' · 我的声部';
   let desc=song.description || '按原谱逐行与逐小节练习。';
   if (song.title.includes('十送') && !/第二声部/.test(desc)) desc+=' 暂按第二声部与 76 BPM 制作，原谱未标注男高音与精确速度。';
-  $('song-description').textContent=song.id==='shisong'?'1–17 男声引子，18–44 女声，45–94 男声，95–100 过渡待确认，101 起男高第一行、男低第二行；原谱分行保持不变。':desc;
+  $('song-description').textContent=song.id==='shisong'?'1–17 男声引子，18–41 女声，42–91 男生第二行、女生第一行，92–100 待确认。101 起男高第一行、男低第二行，第116小节男高唱第一行分声的下音、女高唱上音。':desc;
   $('score-role-hint').textContent='小节下方数字按'+ROLE_LABELS[state.role]+'显示；原谱图片内蓝色底纹为旧版固定标记，不代表当前选定声部。';
   $('song-meta').textContent=song.rows.length+' 行 · '+song.measures.length+' 小节';
   const list=$('score-list');
@@ -302,7 +309,7 @@ function renderMixer(){
     if(state.audio)ensureTrackGain(track.id);
   }
   const missing=state.song.tracks.filter(t=>t.id!==state.role&&t.coverage<state.song.measures.length);
-  $('mixer-coverage').textContent=state.song.id==='shisong'?'男女声按段落自动进出；95–100小节暂作为未分配过渡，混音可听，独唱不播放。':state.song.tracks.length===1?'其他声部尚未录入，暂仅有原男高音轨。':missing.length?'部分声部仅覆盖已录入小节，未录入部分保持静音：'+missing.map(t=>t.label+' '+t.coverage+'/'+state.song.measures.length+'（'+(coverageRanges(t.coveredNumbers)||'无')+'）').join('；'):'所有声部按同一节拍同步；可实时调整音量。';
+  $('mixer-coverage').textContent=state.song.id==='shisong'?'42–91 小节：男高与男低同唱第二行，女高与女中同唱第一行。92–94 暂沿用上版男声，95–100 未分配过渡。':state.song.tracks.length===1?'其他声部尚未录入，暂仅有原男高音轨。':missing.length?'部分声部仅覆盖已录入小节，未录入部分保持静音：'+missing.map(t=>t.label+' '+t.coverage+'/'+state.song.measures.length+'（'+(coverageRanges(t.coveredNumbers)||'无')+'）').join('；'):'所有声部按同一节拍同步；可实时调整音量。';
   updateMixButtons();
 }
 function updateMixButtons(){
@@ -638,7 +645,7 @@ async function init(){
   try{
     let raw=window.CHOIR_DATA;
     if (!raw) {
-      const response=await fetch('./assets/scores.json?v=roles3');
+      const response=await fetch('./assets/scores.json?v=roles4');
       if(!response.ok)throw new Error('找不到乐谱文件');
       raw=await response.json();
     }

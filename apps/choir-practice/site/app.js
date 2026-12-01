@@ -3,12 +3,14 @@
 const $ = (id) => document.getElementById(id);
 const state = {
   songs: [], song: null, songIndex: 0, bpm: 66, position: 0,
-  selection: null, playback: null, audio: null, master: null,
+  selection: null, playback: null, audio: null, master: null, roomLevel: null,
+  pianoSamples: null, pianoLoad: null,
   voices: new Set(), requestId: 0, rowViews: [], measureViews: new Map(),
   focusMeasure: null, focusNote: -1, activeRow: -1, activeMeasure: null,
   raf: 0, timer: 0, dragging: false, resumeAfterSeek: false, continuous: true, pending: false, trackMix: {}, trackGains: new Map(), role:null
 };
 const EPS = 1e-6;
+const PIANO_ROOM_LEVEL = .24;
 const ROLE_LABELS={tenor:'男高',soprano:'女高',bass:'男低',alto:'女中',transition:'过渡（待确认）'};
 function shisongGroup(n){return n<=17?'男声引子':n<=41?'女声双声部':n<=91?'男生第二行 / 女生第一行':n<=100?'过渡 · 待确认':n===116?'男高下音 / 女高上音':'男声双声部（男高第一行）'}
 function numberedDegree(pitch,base){
@@ -114,7 +116,7 @@ function normalizeSong(song) {
         const base=song.id==='wanjiang'?(Number(measure.number)>=59?57:55)+(isFemale?12:0):(Number(measure.number)>=101?48:46)+(isFemale?12:0);
         display.push({...n,pitch,duration,degree:n.degree??numberedDegree(pitch,base),start:beat,end:beat+duration});
         if(n.tied&&pitch!=null&&lastEvent?.pitch===pitch&&Math.abs(lastEvent.end-beat)<EPS)lastEvent.end+=duration;
-        else{lastEvent={pitch,start:beat,end:beat+duration};voiceEvents.push(lastEvent)}
+        else{lastEvent={pitch,start:beat,end:beat+duration,beatInMeasure:beat-measure.startBeat};voiceEvents.push(lastEvent)}
         beat+=duration;
       }
       notesByMeasure[String(measure.number)]=display;
@@ -369,72 +371,174 @@ function selectAll() {
 
 }
 
+function pianoRoomImpulse(ctx) {
+  const rate=ctx.sampleRate;
+  const impulse=ctx.createBuffer(2,Math.round(rate*.34),rate);
+  const reflections=[[[.017,.25],[.032,.17],[.047,-.13],[.061,.09]],
+    [[.022,.23],[.035,-.18],[.050,.13],[.067,.08]]];
+  for (const [channel,taps] of reflections.entries()) {
+    const samples=impulse.getChannelData(channel);
+    let seed=2719+channel*37489;
+    let filtered=0;
+    const diffuseStart=Math.round(rate*.048);
+    const smoothing=1-Math.exp(-2*Math.PI*1750/rate);
+    for (let i=diffuseStart;i<samples.length;i++) {
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      filtered+=smoothing*((seed/2147483648-1)-filtered);
+      const time=(i-diffuseStart)/rate;
+      const fadeIn=Math.min(1,time/.012);
+      samples[i]=.032*filtered*fadeIn*Math.exp(-19*time);
+    }
+    for (const [delay,level] of taps) samples[Math.round(delay*rate)]+=level;
+  }
+  return impulse;
+}
+
+function connectPianoOutput(ctx) {
+  const master=ctx.createGain();
+  master.gain.value=.80;
+  const warmth=ctx.createBiquadFilter();
+  warmth.type='highshelf';
+  warmth.frequency.value=2350;
+  warmth.gain.value=-2.5;
+
+  const room=ctx.createConvolver();
+  room.normalize=false;
+  room.buffer=pianoRoomImpulse(ctx);
+  const roomTone=ctx.createBiquadFilter();
+  roomTone.type='lowpass';
+  roomTone.frequency.value=4100;
+  roomTone.Q.value=.55;
+  const roomLevel=ctx.createGain();
+  roomLevel.gain.value=PIANO_ROOM_LEVEL;
+
+  const compressor=ctx.createDynamicsCompressor();
+  compressor.threshold.value=-17;
+  compressor.knee.value=14;
+  compressor.ratio.value=3;
+  compressor.attack.value=.012;
+  compressor.release.value=.17;
+
+  // Catch coincident attacks when several mixer tracks are turned all the way up.
+  const limiter=ctx.createDynamicsCompressor();
+  limiter.threshold.value=-3;
+  limiter.knee.value=0;
+  limiter.ratio.value=20;
+  limiter.attack.value=.001;
+  limiter.release.value=.06;
+
+  master.connect(warmth);
+  warmth.connect(compressor);
+  warmth.connect(room).connect(roomTone).connect(roomLevel).connect(compressor);
+  compressor.connect(limiter).connect(ctx.destination);
+  return {master,roomLevel};
+}
+
 async function ensureAudio() {
   if (!state.audio) {
     const AudioContext=window.AudioContext||window.webkitAudioContext;
     if (!AudioContext) throw new Error('当前浏览器不支持实时音频播放。');
     const ctx=new AudioContext();
-    const master=ctx.createGain();
-    master.gain.value=.82;
-    const compressor=ctx.createDynamicsCompressor();
-    compressor.threshold.value=-18;compressor.knee.value=14;compressor.ratio.value=4;compressor.attack.value=.003;compressor.release.value=.16;
-    master.connect(compressor);compressor.connect(ctx.destination);
-    state.audio=ctx;state.master=master;
+    const {master,roomLevel}=connectPianoOutput(ctx);
+    state.audio=ctx;state.master=master;state.roomLevel=roomLevel;
   }
-  if (state.audio.state==='suspended') await state.audio.resume();
+  const resume=state.audio.state==='running' ? Promise.resolve() : state.audio.resume();
+  await Promise.all([resume,loadPianoSamples(state.audio)]);
   for(const t of state.song.tracks)ensureTrackGain(t.id);
   return state.audio;
 }
-function pianoTone(pitch,when,length,trackId='tenor') {
-  if (pitch==null || length<=EPS || !state.audio) return;
-  const ctx=state.audio,now=ctx.currentTime;
-  when=Math.max(when,now+.006);
-  const dur=Math.max(.025,length);
-  // Soft harmonic attack, a sustained fundamental, and progressively faster
-  // partial decay emulate a piano-like timbre while preserving exact pitch.
-  const f=440*Math.pow(2,(pitch-69)/12);
-  const partials=[[1,.22,2.9],[2,.105,.9],[3,.05,.52],[4,.026,.3],[5,.014,.2]];
-  const voice={nodes:[],gains:[]};
-  const end=when+Math.max(.012,dur-Math.min(.035,dur*.1));
-  const releaseEnd=end+.075;
-  for (let index=0;index<partials.length;index++) {
-    const [ratio,amplitude,decay]=partials[index];
-    const osc=ctx.createOscillator(),gain=ctx.createGain();
-    osc.type='sine';
-    osc.frequency.setValueAtTime(f*ratio*Math.sqrt(1+0.00008*ratio*ratio),when);
-    const attack=Math.min(.013,Math.max(.004,dur*.18));
-    const a=amplitude*(1-(pitch-60)*.002);
-    gain.gain.setValueAtTime(.00001,when);
-    gain.gain.exponentialRampToValueAtTime(Math.max(.0001,a),when+attack);
-    gain.gain.exponentialRampToValueAtTime(Math.max(.00005,a*Math.exp(-(end-when)/decay)),Math.max(end,when+attack+.001));
-    gain.gain.exponentialRampToValueAtTime(.00001,Math.max(releaseEnd,when+attack+.005));
-    osc.connect(gain);gain.connect(ensureTrackGain(trackId)||state.master);
-    osc.start(when);osc.stop(Math.max(releaseEnd,when+attack+.01)+.01);
-    voice.nodes.push(osc);voice.gains.push(gain);
-    if (index===0) osc.onended=()=>{
-      state.voices.delete(voice);
-      for (const node of [...voice.nodes,...voice.gains]) {try{node.disconnect();}catch{}}
-    };
+
+async function loadPianoSamples(ctx) {
+  if (state.pianoSamples) return;
+  if (!state.pianoLoad) {
+    const pitches=new Set();
+    for (const song of state.songs) {
+      for (const track of song.tracks) {
+        for (const {pitch} of track.events) {
+          if (pitch!=null) pitches.add(pitch);
+        }
+      }
+    }
+    state.pianoLoad=Promise.all([...pitches].map(async pitch=>{
+      const response=await fetch(`./assets/steinway-mf/${pitch}.mp3`);
+      if (!response.ok) throw new Error('缺少琴键录音 '+noteName(pitch));
+      const bytes=await response.arrayBuffer();
+      return [pitch,await ctx.decodeAudioData(bytes)];
+    })).then(samples=>{
+      state.pianoSamples=new Map(samples);
+    }).finally(()=>{
+      state.pianoLoad=null;
+    });
   }
+  await state.pianoLoad;
+}
+
+function pianoArticulation(event,previous,next) {
+  const beat=event.beatInMeasure;
+  const onBeat=Math.abs(beat-Math.round(beat))<EPS;
+  const accent=onBeat ? 1+(beat<EPS ? .06 : 0) : .93;
+  const duration=event.end-event.start;
+  const phraseEntry=!previous || previous.pitch==null || event.start-previous.end>EPS;
+  const connected=next && next.pitch!=null && Math.abs(next.start-event.end)<EPS;
+  const repeating=connected && next.pitch===event.pitch;
+  return {
+    level:.85*accent*(.92+.08*Math.min(1,duration))*(phraseEntry ? 1.025 : 1),
+    release:connected ? (repeating ? .024 : .047) : .055
+  };
+}
+
+function pianoTone(pitch,when,length,trackId,articulation) {
+  if (pitch==null || length<=EPS || !state.pianoSamples) return;
+  const ctx=state.audio;
+  const source=ctx.createBufferSource();
+  const gain=ctx.createGain();
+  const voice={source,gain,when};
+  const end=when+Math.max(.015,length);
+  const releaseEnd=end+articulation.release*6;
+
+  source.buffer=state.pianoSamples.get(pitch);
+  // The recording supplies the hammer attack and decay. The envelope shapes touch and note-off.
+  gain.gain.setValueAtTime(.0001,when);
+  gain.gain.linearRampToValueAtTime(articulation.level,when+Math.min(.008,length*.2));
+  gain.gain.setTargetAtTime(0,end,articulation.release);
+  source.connect(gain);
+  gain.connect(ensureTrackGain(trackId));
+  source.onended=()=>{
+    state.voices.delete(voice);
+    source.disconnect();
+    gain.disconnect();
+  };
   state.voices.add(voice);
+  source.start(when);
+  source.stop(releaseEnd);
 }
 function silenceVoices() {
   if (!state.audio) return;
   const t=state.audio.currentTime;
-  for (const voice of state.voices) {
-    for (const gain of voice.gains) {
-      try {
-        gain.gain.cancelScheduledValues(t);gain.gain.setTargetAtTime(.00001,t,.008);
-      } catch {}
+  if (state.roomLevel && (state.playback || state.voices.size)) {
+    const roomGain=state.roomLevel.gain;
+    if (roomGain.cancelAndHoldAtTime) roomGain.cancelAndHoldAtTime(t);
+    else roomGain.cancelScheduledValues(t);
+    roomGain.setTargetAtTime(0,t,.012);
+    roomGain.setTargetAtTime(PIANO_ROOM_LEVEL,t+.16,.045);
+  }
+  for (const {source,gain,when} of state.voices) {
+    if (when>t) {
+      source.stop(t);
+      continue;
     }
-    for (const osc of voice.nodes) {try {osc.stop(t+.034);} catch {}}
+    if (gain.gain.cancelAndHoldAtTime) gain.gain.cancelAndHoldAtTime(t);
+    else gain.gain.cancelScheduledValues(t);
+    gain.gain.setTargetAtTime(.0001,t,.006);
+    source.stop(t+.03);
   }
   state.voices.clear();
 }
-function clearSchedule() {
+function clearSchedule(stopVoices=true) {
   clearInterval(state.timer);state.timer=0;
   cancelAnimationFrame(state.raf);state.raf=0;
-  silenceVoices();state.playback=null;
+  if(stopVoices) silenceVoices();
+  state.playback=null;
 }
 function playingPosition(pb=state.playback) {
   if (!pb || !state.audio) return state.position;
@@ -466,7 +570,8 @@ function scheduleTick() {
     for(let t=0;t<state.song.tracks.length;t++){
     const track=state.song.tracks[t],events=track.events;
     while(cycle.indices[t]<events.length) {
-      const event=events[cycle.indices[t]];
+      const index=cycle.indices[t];
+      const event=events[index];
       if (event.start>=pb.selection.end-EPS) {cycle.indices[t]=events.length;break;}
       const start=Math.max(cycle.fromBeat,event.start),end=Math.min(pb.selection.end,event.end);
       const when=cycle.fromTime+(start-cycle.fromBeat)*beatSec;
@@ -475,7 +580,10 @@ function scheduleTick() {
       if (end<=start+EPS || event.pitch==null) continue;
       const late=Math.max(0,now-when);
       const length=(end-start)*beatSec-late;
-      if (length>.015) pianoTone(event.pitch,Math.max(when,now+.006),length,track.id);
+      if (length>.015) {
+        const articulation=pianoArticulation(event,events[index-1],events[index+1]);
+        pianoTone(event.pitch,Math.max(when,now+.006),length,track.id,articulation);
+      }
     }}
     if (cycle.endTime<=horizon && pb.loop) {
       pb.cycle=cycleAt(pb.selection.start,cycle.endTime,pb);
@@ -493,7 +601,7 @@ function paintFrame() {
 }
 function finishPlayback() {
   if (!state.selection) return;
-  state.position=state.selection.end;clearSchedule();updateUI();
+  state.position=state.selection.end;clearSchedule(false);updateUI();
 }
 async function beginPlayback(beat) {
   if(!state.selection || state.selection.end-state.selection.start<=EPS) return;
@@ -503,6 +611,7 @@ async function beginPlayback(beat) {
   beat=Math.max(selection.start,Math.min(beat,selection.end));
   if(beat>=selection.end-EPS)beat=selection.start;
   state.position=beat;
+  updateUI();
   try {
     await ensureAudio();
     if(request!==state.requestId)return;
@@ -545,13 +654,13 @@ function updateUI() {
   const pos=Math.max(sel.start,Math.min(sel.end,state.position));
   const width=Math.max(EPS,sel.end-sel.start),ratio=(pos-sel.start)/width;
   for (const button of [$('play'),$('mini-play')]) {
-    const current=playing?'暂停':'播放';
+    const current=state.pending?'取消播放':playing?'暂停':'播放';
     if(button.getAttribute('aria-label')!==current){
-      button.setAttribute('aria-label',current);button.querySelector('svg').innerHTML=playing?PAUSE_ICON:PLAY_ICON;
+      button.setAttribute('aria-label',current);button.querySelector('svg').innerHTML=playing||state.pending?PAUSE_ICON:PLAY_ICON;
     }
   }
   $('status-dot').classList.toggle('playing',playing);
-  $('status-text').textContent=playing?'正在播放':ratio>=.999?'播放完毕':ratio>0.001?'已暂停':'准备播放';
+  $('status-text').textContent=state.pending?'正在准备钢琴音色…':playing?'正在播放':ratio>=.999?'播放完毕':ratio>0.001?'已暂停':'准备播放';
   $('bpm-display').textContent=state.bpm+' BPM';
   $('elapsed').textContent=timeText((pos-sel.start)*60/state.bpm);
   $('total').textContent=timeText(width*60/state.bpm);
@@ -562,7 +671,7 @@ function updateUI() {
   const rowIndex=measure?.rowIndex??sel.rowIndex;
   $('prev').disabled=rowIndex<=0;
   $('next').disabled=$('mini-next').disabled=rowIndex>=state.song.rows.length-1;
-  $('mini-status').textContent=(playing?'播放中':'已就绪')+' · 小节 '+(measure?.number??'—')+' · '+state.bpm+' BPM';
+  $('mini-status').textContent=(state.pending?'准备音色中':playing?'播放中':'已就绪')+' · 小节 '+(measure?.number??'—')+' · '+state.bpm+' BPM';
   for(let i=0;i<state.rowViews.length;i++){
     const view=state.rowViews[i],active=i===rowIndex,selected=(sel.type==='row'&&i===sel.rowIndex);
     view.card.classList.toggle('is-active',active||selected);

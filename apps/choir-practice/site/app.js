@@ -366,7 +366,7 @@ function selectAll() {
   if (!song) return;
   setSelection({type:'all',label:'完整曲目',details:song.title+' · '+song.measures.length+' 小节',
     start:0,end:song.totalBeats,rowIndex:-1},true,false);
-  state.rowViews[0]?.card.scrollIntoView({behavior:'smooth',block:'start'});
+
 }
 
 async function ensureAudio() {
@@ -539,6 +539,9 @@ function timeText(sec) {
 function updateUI() {
   if(!state.selection || !state.song) return;
   const playing=Boolean(state.playback),sel=state.selection;
+  const fullPlaying=(playing||state.pending)&&sel.type==='all';
+  $('play-all').setAttribute('aria-pressed',String(fullPlaying));
+  $('full-play-symbol').textContent=fullPlaying?'■':'▶';$('full-play-label').textContent=fullPlaying?'停止完整播放':'完整播放';
   const pos=Math.max(sel.start,Math.min(sel.end,state.position));
   const width=Math.max(EPS,sel.end-sel.start),ratio=(pos-sel.start)/width;
   for (const button of [$('play'),$('mini-play')]) {
@@ -678,7 +681,7 @@ async function init(){
   try{
     let raw=window.CHOIR_DATA;
     if (!raw) {
-      const response=await fetch('./assets/scores.json?v=roles5');
+      const response=await fetch('./assets/scores.json?v=roles6');
       if(!response.ok)throw new Error('找不到乐谱文件');
       raw=await response.json();
     }

@@ -121,7 +121,7 @@ function normalizeSong(song) {
     }
     tracks.push({id:voice.id,label:voice.label,events:voiceEvents,coverage:covered,coveredNumbers,notesByMeasure});
   }
-  return {...song, rows, measures, events, tracks, totalBeats:cursor, tempo:numeric(song.tempo,66)};
+  return {...song, rows, measures, events, tracks, totalBeats:cursor, tempo:song.id==='shisong'?62:numeric(song.tempo,66)};
 }
 
 function degreeNode(note) {
@@ -214,7 +214,7 @@ function renderScore() {
   $('song-title').textContent=song.title;
   $('song-part').textContent=ROLE_LABELS[state.role]+' · 我的声部';
   let desc=song.description || '按原谱逐行与逐小节练习。';
-  if (song.title.includes('十送') && !/第二声部/.test(desc)) desc+=' 暂按第二声部与 76 BPM 制作，原谱未标注男高音与精确速度。';
+  if (song.title.includes('十送') && !/第二声部/.test(desc)) desc+=' 暂按第二声部与 62 BPM 制作，原谱未标注男高音与精确速度。';
   $('song-description').textContent=song.id==='shisong'?'1–17 男声引子，18–41 女声，42–91 男生第二行、女生第一行，92–100 待确认。101 起男高第一行、男低第二行，第116小节男高唱第一行分声的下音、女高唱上音。':desc;
   $('score-role-hint').textContent='小节下方数字与谱面蓝色底纹均按'+ROLE_LABELS[state.role]+'显示；本声部未演唱的段落不标蓝。';
   $('song-meta').textContent=song.rows.length+' 行 · '+song.measures.length+' 小节';
@@ -681,7 +681,7 @@ async function init(){
   try{
     let raw=window.CHOIR_DATA;
     if (!raw) {
-      const response=await fetch('./assets/scores.json?v=roles6');
+      const response=await fetch('./assets/scores.json?v=roles7');
       if(!response.ok)throw new Error('找不到乐谱文件');
       raw=await response.json();
     }

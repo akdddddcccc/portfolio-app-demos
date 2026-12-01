@@ -133,3 +133,8 @@ input[type="range"]{width:100%;margin:0;accent-color:var(--blue);cursor:pointer;
 .role-rest{font-size:12px;color:#657480}
 .role-picker[hidden],.mixer-top[hidden],.song-tabs[hidden],.role-change[hidden]{display:none!important}
 @media(max-width:790px){#mixer-tracks,.role-options{grid-template-columns:repeat(2,minmax(0,1fr))}.mixer-top,.role-picker{padding:16px}.mixer-top-head{flex-wrap:wrap}}
+
+/* Remove the baked-in blue tint, then draw selected-role highlights on the actual staff. */
+.score-image-wrap{display:block;position:relative;width:100%;overflow:hidden}
+.score-image-wrap img{width:100%;height:auto;max-height:none;display:block;filter:grayscale(1) contrast(1.22)}
+.score-highlight{pointer-events:none;position:absolute;background:rgba(28,115,216,.13);border-radius:2px}

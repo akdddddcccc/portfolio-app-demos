@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f8f6">
+  <meta name="description" content="根据实际合唱简谱逐行或逐小节播放旋律，调节速度和循环练习。">
+  <title>合唱练习室 · 四声部</title>
+  <link rel="stylesheet" href="./styles.css?v=roles3">
+</head>
+<body>
+  <main class="shell">
+    <header class="masthead">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">♫</span><span>合唱练习室</span></div>
+      <button id="change-role" class="badge role-change" type="button" hidden>切换声部</button>
+    </header>
+    <section class="intro">
+      <div>
+        <p class="eyebrow">SCORE PRACTICE</p>
+        <h1>逐行练唱</h1>
+        <p>点击任意谱行或小节，从当前位置连续练唱；再次点击停止。</p>
+      </div>
+      <div id="song-tabs" class="song-tabs" role="tablist" aria-label="选择曲目" hidden></div>
+    </section>
+    <section id="role-picker" class="role-picker" hidden>
+      <p class="eyebrow">选择你的声部</p><h2>你唱哪个声部？</h2>
+      <p>选好后默认开启全声部混音，你的声部会更突出。随时可切换或独唱练习。</p>
+      <div class="role-options">
+        <button type="button" data-role="tenor">男高<span>Tenor</span></button>
+        <button type="button" data-role="soprano">女高<span>Soprano</span></button>
+        <button type="button" data-role="bass">男低<span>Bass</span></button>
+        <button type="button" data-role="alto">女中<span>Alto</span></button>
+      </div>
+    </section>
+    <div id="load-error" class="error" role="alert" hidden></div>
+    <section id="mixer-panel" class="mixer-card mixer-top" hidden>
+      <div class="mixer-top-head"><div><p class="eyebrow">声部控制</p><h2>合唱混音</h2></div><span class="mixer-presets"><button id="solo-tenor" class="quiet-btn" type="button">仅练我的声部</button><button id="all-voices" class="quiet-btn mode-active" type="button">全声部混音</button></span></div>
+      <p class="mixer-description" id="mix-role-hint">默认全声部播放，突出自己的声部。勾选或调整音量可自定义混音。</p>
+      <div id="mixer-tracks"></div><p id="mixer-coverage" class="mixer-description" role="status"></p>
+    </section>
+    <div id="workspace" class="workspace" hidden>
+      <article class="score-area">
+        <div class="song-header">
+          <div>
+            <div class="song-title-line"><h2 id="song-title"></h2><span class="tag" id="song-part"></span></div>
+            <p id="song-description" class="song-description"></p>
+          </div>
+          <div id="song-meta" class="song-meta"></div>
+        </div>
+        <div class="instructions">
+          <span><strong>点整行</strong> 从此行开始</span>
+          <span><strong>点小节</strong> 跳转播放</span>
+          <span><strong>蓝色标记</strong> 当前演奏</span>
+        </div>
+        <p id="score-role-hint" class="mixer-description"></p><div id="score-list" class="score-list"></div>
+      </article>
+      <aside class="practice-panel" aria-label="练唱控制">
+        <section class="player-card">
+          <div class="panel-heading"><span class="status-dot" id="status-dot"></span><span id="status-text">准备播放</span></div>
+          <h2 id="selection-label" class="selection-label">第一行</h2>
+          <div id="selection-details" class="selection-details">—</div>
+          <div class="transport">
+            <button id="prev" class="icon-btn" type="button" title="上一行" aria-label="上一行">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14M19 5 9 12l10 7Z"/></svg>
+            </button>
+            <button id="play" class="play-btn" type="button" aria-label="播放"><svg class="play-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5Z" fill="currentColor"/></svg></button>
+            <button id="next" class="icon-btn" type="button" title="下一行" aria-label="下一行">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M5 5l10 7-10 7Z"/></svg>
+            </button>
+          </div>
+          <input id="seek" class="seek" type="range" min="0" max="1000" value="0" aria-label="练习播放进度">
+          <div class="time-line"><span id="elapsed">0:00</span><span id="total">0:00</span></div>
+          <div class="play-actions">
+            <button id="restart" class="quiet-btn" type="button" title="重新播放选中段落">重新开始</button>
+            <button id="play-all" class="quiet-btn" type="button">完整播放</button>
+          </div>
+          <div class="divider"></div>
+          <div class="control-title"><span>播放模式</span></div>
+          <div class="preset-group" id="play-modes">
+            <button id="continuous-mode" class="preset-btn mode-active" type="button" aria-pressed="true">连续播放</button>
+            <button id="segment-mode" class="preset-btn" type="button" aria-pressed="false">单行 / 小节</button>
+          </div>
+          <div class="divider"></div>
+          <div class="control-title"><label for="tempo">播放速度</label><strong id="bpm-display" class="bpm-display">66 BPM</strong></div>
+          <input id="tempo" type="range" min="35" max="125" value="66" aria-label="播放速度">
+          <div class="tempo-labels"><span>慢速</span><span>快速</span></div>
+          <div class="preset-group">
+            <button id="slow" class="preset-btn" type="button">慢速练习</button>
+            <button id="original" class="preset-btn" type="button">恢复原速</button>
+          </div>
+          <label class="switch-row" for="loop"><span><strong>循环练习</strong><small>重复当前选定播放范围</small></span><input id="loop" type="checkbox"><span class="switch" aria-hidden="true"></span></label>
+        </section>
+
+        <section class="focus-card">
+          <div class="focus-top"><span>当前小节</span><span id="focus-measure" class="focus-measure">1</span></div>
+          <div id="focus-notes" class="focus-notes" aria-live="off"></div>
+          <p id="focus-status" class="focus-status">点击谱子开始练习</p>
+        </section>
+        <p class="footnote">音频按乐谱转写实时合成。装饰音、延音及变速处可能与原谱演唱略有差别，请结合原谱核对。可使用空格键播放或暂停。</p>
+      </aside>
+    </div>
+    <div id="loading" class="loading"><span class="spinner"></span>正在载入乐谱…</div>
+  </main>
+  <div id="mini-player" class="mini-player" hidden>
+    <button id="mini-play" class="mini-play" aria-label="播放" type="button"><svg class="play-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5 19 12 8 18.5Z" fill="currentColor"/></svg></button>
+    <div class="mini-info"><strong id="mini-title">准备播放</strong><small id="mini-status">点击乐谱开始</small><div class="mini-progress"><div id="mini-progress-bar"></div></div></div>
+    <button id="mini-next" class="icon-btn mini-next" title="下一行" aria-label="下一行" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M5 5l10 7-10 7Z"/></svg></button>
+  </div>
+  <script src="./app.js?v=roles3" defer></script>
+</body>
+</html>

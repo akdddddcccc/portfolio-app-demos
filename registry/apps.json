@@ -65,9 +65,28 @@
       "buildOutput": "dist",
       "packageManager": "npm",
       "defaultOrientation": "landscape",
-      "landscapeFrame": {"width": 1280, "height": 720},
+      "landscapeFrame": {
+        "width": 1280,
+        "height": 720
+      },
       "embedQuery": "embed=portfolio",
       "portfolioProjectKey": "contact"
+    },
+    {
+      "slug": "choir-practice",
+      "title": "合唱练习室",
+      "repository": null,
+      "path": "apps/choir-practice",
+      "publicPath": "/choir-practice/",
+      "buildOutput": "dist",
+      "packageManager": "npm",
+      "defaultOrientation": "landscape",
+      "landscapeFrame": {
+        "width": 1440,
+        "height": 900
+      },
+      "embedQuery": "embed=portfolio",
+      "portfolioProjectKey": "choir-practice"
     }
   ]
 }

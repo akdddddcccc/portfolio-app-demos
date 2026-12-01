@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f7f8f6">
   <meta name="description" content="根据实际合唱简谱逐行或逐小节播放旋律，调节速度和循环练习。">
   <title>合唱练习室 · 四声部</title>
-  <link rel="stylesheet" href="./styles.css?v=roles5">
+  <link rel="stylesheet" href="./styles.css?v=roles6">
 </head>
 <body>
   <main class="shell">
@@ -34,6 +34,7 @@
     </section>
     <div id="load-error" class="error" role="alert" hidden></div>
     <section id="mixer-panel" class="mixer-card mixer-top" hidden>
+      <div class="full-play-row"><div><strong>从头完整练唱</strong><small>按所选声部与混音设置连续播放全曲</small></div><button id="play-all" class="full-play-btn" type="button" aria-pressed="false"><span aria-hidden="true" id="full-play-symbol">▶</span><span id="full-play-label">完整播放</span></button></div>
       <div class="mixer-top-head"><div><p class="eyebrow">声部控制</p><h2>合唱混音</h2></div><span class="mixer-presets"><button id="solo-tenor" class="quiet-btn" type="button">仅练我的声部</button><button id="all-voices" class="quiet-btn mode-active" type="button">全声部混音</button></span></div>
       <p class="mixer-description" id="mix-role-hint">默认全声部播放，突出自己的声部。勾选或调整音量可自定义混音。</p>
       <div id="mixer-tracks"></div><p id="mixer-coverage" class="mixer-description" role="status"></p>
@@ -72,7 +73,7 @@
           <div class="time-line"><span id="elapsed">0:00</span><span id="total">0:00</span></div>
           <div class="play-actions">
             <button id="restart" class="quiet-btn" type="button" title="重新播放选中段落">重新开始</button>
-            <button id="play-all" class="quiet-btn" type="button">完整播放</button>
+
           </div>
           <div class="divider"></div>
           <div class="control-title"><span>播放模式</span></div>
@@ -106,6 +107,6 @@
     <div class="mini-info"><strong id="mini-title">准备播放</strong><small id="mini-status">点击乐谱开始</small><div class="mini-progress"><div id="mini-progress-bar"></div></div></div>
     <button id="mini-next" class="icon-btn mini-next" title="下一行" aria-label="下一行" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14M5 5l10 7-10 7Z"/></svg></button>
   </div>
-  <script src="./app.js?v=roles5" defer></script>
+  <script src="./app.js?v=roles6" defer></script>
 </body>
 </html>

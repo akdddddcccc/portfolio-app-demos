@@ -374,7 +374,28 @@ dialog::backdrop{background:#fff}
  #stage[data-i="2"] .group4 .tile:nth-child(2) {grid-row:2;grid-column:1}
 }
 
-</style><link rel="preload" as="image" href="./images/va-6eec0dc43764.webp"><link rel="preload" as="image" href="./images/head-72549144c67d.webp"><link rel="preload" as="image" href="./images/fa-3c4c5799d7c9.webp"></head>
+
+/* 头环 */
+#stage[data-i="9"] .headline{display:flex;align-items:baseline;justify-content:space-between}
+.headView{height:2em;font-size:.94em;border-bottom:1px solid currentColor}
+.headView svg{width:1.1em}
+#stage[data-i="9"] .group6 .photo{background:#f2f5f7;position:relative}
+#stage[data-i="9"] .group6 .tile:nth-child(-n+3) img{object-fit:cover;padding:0}
+#stage[data-i="9"] .group6 .tile:nth-child(2) img{object-position:24% 50%}
+#stage[data-i="9"] .group6 .tile:first-child .photo:after{position:absolute;content:"";bottom:10px;left:10px;width:32px;height:32px;border-radius:50%;background:#0b1c2ecc url("data:image/svg+xml,%3Csvg viewBox='0 0 24 24' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='white' d='M8 5v14l11-7Z'/%3E%3C/svg%3E") center/18px no-repeat}
+#stage[data-i="9"] .group6 .tile:nth-child(5) img{padding:0;object-fit:cover}
+#lampMovie{width:100%;height:calc(100svh - 66px);object-fit:contain;background:#122c40}
+#zoom:has(#lampMovie:not([hidden])) #closeZoom{z-index:1}
+@media (orientation:portrait),(max-width:730px){
+ #stage[data-i="9"] .legend{font-size:clamp(11px,3.25vw,14px);gap:2px}
+ #stage[data-i="9"] .legend svg{flex:none}
+ #stage[data-i="9"] .group6 .tile:first-child .photo:after{width:24px;height:24px;left:6px;bottom:6px;background-size:14px}
+ #stage[data-i="9"] .group6 .tile:nth-child(2) img{object-position:18% 50%}
+ #stage[data-i="9"] .group6 .tile:nth-child(3) img{object-fit:contain;background:#cbd4db}
+}
+.unit:nth-child(2) .art img[data-key="head"]{width:76%;left:0;top:2%}
+
+</style><link rel="preload" as="image" href="./images/va-6eec0dc43764.webp"><link rel="preload" as="image" href="./images/head-321e1b1f2052.webp"><link rel="preload" as="image" href="./images/fa-3c4c5799d7c9.webp"></head>
 <body><div id="deck">
 <header>
 <button id="home" title="首页"><svg viewBox="0 0 76 34"><path fill="#355294" d="M10 1H27L17 33H0Z"/><path fill="#F45E2C" d="M34 1H51L41 33H24Z"/><path fill="#BDB6B6" d="M58 1H75L65 33H48Z"/></svg><span>校园陪伴设计</span></button>
@@ -395,7 +416,7 @@ dialog::backdrop{background:#fff}
 <button id="enlarge" aria-label="放大视频"></button></div>
 </div></div>
 <dialog id="catalog"><div class="dhead"><h2>目录</h2><button id="dismiss"></button></div><div id="contents"></div></dialog>
-<dialog id="zoom"><img id="large" alt=""><button id="closeZoom"></button><div id="zc"><button id="back"></button><b id="caption"></b><button id="forward"></button></div></dialog>
+<dialog id="zoom"><img id="large" alt=""><video id="lampMovie" hidden muted loop playsinline controls preload="none" aria-label="前额五点呼吸灯，四秒循环"></video><button id="closeZoom"></button><div id="zc"><button id="back"></button><b id="caption"></b><button id="forward"></button></div></dialog>
 <script defer src="./lib/three.min-a396e8a64a3c.js"></script>
-<script defer src="./app-f4c403009f94.js"></script>
+<script defer src="./app-67bbce19523b.js"></script>
 </body></html>

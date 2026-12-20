@@ -87,6 +87,22 @@
       },
       "embedQuery": "embed=portfolio",
       "portfolioProjectKey": "choir-practice"
+    },
+    {
+      "slug": "campus",
+      "title": "校园陪伴设计",
+      "repository": null,
+      "path": "apps/campus",
+      "publicPath": "/campus/",
+      "buildOutput": "dist",
+      "packageManager": "npm",
+      "defaultOrientation": "landscape",
+      "landscapeFrame": {
+        "width": 1440,
+        "height": 900
+      },
+      "embedQuery": "embed=portfolio",
+      "portfolioProjectKey": "campus"
     }
   ]
 }

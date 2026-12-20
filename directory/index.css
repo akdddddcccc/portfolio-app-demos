@@ -67,3 +67,5 @@ nav { display: grid; gap: 12px; }
   .app-card__preview { width: 62%; }
   .app-card__path { font-size: 12px; }
 }
+
+.app-card[href="./campus/"] .app-card__preview { object-position: 50% 18%; }

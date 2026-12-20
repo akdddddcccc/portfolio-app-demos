@@ -923,24 +923,45 @@ function route(){const hash=location.hash.slice(1);if(/^0[1-9]$/.test(hash)){sho
  }}
 window.onhashchange=route;updateFull();status();route()
 async function readPart(url,asJson=false){
- for(let attempt=0;attempt<3;attempt++){
-  try{
-   const response=await fetch(url,{cache:attempt?'reload':'default'})
-   if(!response.ok)throw Error('HTTP '+response.status)
-   return await (asJson?response.json():response.arrayBuffer())
-  }catch(err){
-   if(attempt===2)throw err
-   await new Promise(resolve=>setTimeout(resolve,450*(attempt+1)))
+ const delays=[12000,20000,32000]
+ for(let attempt=0;attempt<delays.length;attempt++){
+  const controller=new AbortController()
+  let timeout
+  const refresh=()=>{
+   clearTimeout(timeout)
+   timeout=setTimeout(()=>controller.abort(),delays[attempt])
   }
+  try{
+   refresh()
+   const src=attempt?url+'?retry='+attempt:url
+   const response=await fetch(src,{signal:controller.signal,cache:attempt?'reload':'default'})
+   if(!response.ok)throw Error('HTTP '+response.status)
+   if(asJson)return await response.json()
+   if(!response.body)return await response.arrayBuffer()
+   const reader=response.body.getReader(),chunks=[]
+   while(true){
+    const {done,value}=await reader.read()
+    if(done)break
+    chunks.push(value);refresh()
+   }
+   return new Blob(chunks)
+  }catch(err){
+   if(attempt===delays.length-1)throw err
+   await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)))
+  }finally{clearTimeout(timeout)}
  }
 }
 async function unpack(parts,progress){
- let done=0
- const blocks=await Promise.all(parts.map(async url=>{
-  const chunk=await readPart(url)
-  if(progress)progress(++done,parts.length)
-  return chunk
- }))
+ let done=0,next=0
+ const blocks=new Array(parts.length)
+ async function worker(){
+  while(next<parts.length){
+   const i=next++
+   blocks[i]=await readPart(parts[i])
+   if(progress)progress(++done,parts.length)
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(parts.length,3)},()=>worker()))
  const payload=new Blob(blocks)
  if(!window.DecompressionStream)throw Error('This browser cannot decode compressed models')
  return new Response(payload.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
